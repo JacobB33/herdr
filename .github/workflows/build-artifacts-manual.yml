@@ -1,3 +1,4 @@
+# Refresh workflow registration when importing this source into a private repository.
 name: Build artifacts (manual)
 
 on:

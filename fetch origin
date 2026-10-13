@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Pull the official Herdr master branch into this private checkout.
+set -euo pipefail
+
+repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "$repo_dir"
+
+if [[ "$(git symbolic-ref --quiet --short HEAD || true)" != "master" ]]; then
+    echo "Switch to master before pulling upstream changes." >&2
+    exit 1
+fi
+
+if [[ -n "$(git status --porcelain)" ]]; then
+    echo "Commit or stash your local changes before pulling upstream changes." >&2
+    exit 1
+fi
+
+if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
+    echo "Finish the existing merge before pulling upstream changes." >&2
+    exit 1
+fi
+
+if [[ "$(git remote get-url upstream)" != "https://github.com/herdrdev/herdr.git" ]]; then
+    echo "Expected upstream to point to https://github.com/herdrdev/herdr.git." >&2
+    exit 1
+fi
+
+git fetch upstream refs/heads/master:refs/remotes/upstream/master
+if ! git merge --no-edit upstream/master; then
+    if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
+        git merge --abort
+    fi
+    echo "Upstream could not be merged automatically; your local commits are preserved." >&2
+    exit 1
+fi
+
+echo "Upstream changes pulled. Run 'git push origin master' to update your private repository."
+echo "The installed Herdr binary is unchanged; rebuild and reinstall to use new source changes."
