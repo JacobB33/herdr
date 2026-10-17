@@ -94,7 +94,7 @@ impl ClientShellState {
     pub(crate) fn host_keyboard_report_all_requested(&self) -> bool {
         matches!(
             self.mode,
-            ClientShellMode::Prefix | ClientShellMode::Navigate
+            ClientShellMode::Prefix | ClientShellMode::Navigate | ClientShellMode::SidebarNav
         )
     }
 
@@ -710,6 +710,10 @@ impl ClientShellState {
             }
             ClientShellMode::Navigate => {
                 self.route_navigate_key(key, outcome);
+                None
+            }
+            ClientShellMode::SidebarNav => {
+                self.route_sidebar_navigation_key(key, outcome);
                 None
             }
             ClientShellMode::Resize => {

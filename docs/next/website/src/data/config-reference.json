@@ -542,6 +542,12 @@
           "description": "Open the workspace navigation surface."
         },
         {
+          "key": "keys.sidebar_nav",
+          "type": "keybinding",
+          "default": "[]",
+          "description": "Enter keyboard navigation of the unified sidebar tree. Set to \"prefix+a\"; j/k or arrows preview agents, Enter confirms, and Esc restores the previous pane."
+        },
+        {
           "key": "keys.goto",
           "type": "keybinding",
           "default": "\"prefix+g\"",
@@ -1049,6 +1055,12 @@
             "spaces",
             "priority"
           ]
+        },
+        {
+          "key": "ui.sidebar_unified_tree",
+          "type": "boolean",
+          "default": "false",
+          "description": "Show workspaces and their agents in one full-height sidebar tree. Use the leading chevron to fold agent rows; linked-worktree group toggles remain separate."
         },
         {
           "key": "ui.status_indicators",

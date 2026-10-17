@@ -24,6 +24,7 @@ pub(crate) struct ClientShellConfig {
     pub(super) spaces: SpacesSidebarConfig,
     pub(super) agents: crate::config::AgentsSidebarConfig,
     pub(super) agent_panel_sort: crate::config::AgentPanelSortConfig,
+    pub(super) sidebar_unified_tree: bool,
     pub(super) status_indicators: crate::config::StatusIndicatorStyle,
     pub(super) sound_enabled: bool,
     pub(super) toast_delivery: crate::config::ToastDelivery,
@@ -83,6 +84,7 @@ pub(super) enum ClientMobileTarget {
 
 #[derive(Default)]
 pub(super) struct ShellHitMap {
+    pub(super) unified_workspace_toggles: Vec<(Rect, ClientEndpointId, String)>,
     pub(super) machines: Vec<MachineHit>,
     pub(super) workspaces: Vec<WorkspaceHit>,
     pub(super) workspace_body: Rect,
@@ -272,6 +274,7 @@ pub(super) enum ClientShellMode {
     Terminal,
     Prefix,
     Navigate,
+    SidebarNav,
     Resize,
     Copy,
 }
@@ -870,6 +873,9 @@ pub(crate) struct ClientShellState {
     pub(super) graphics: crate::kitty_graphics::surface::ClientState,
     pub(super) graphics_cell_size: crate::kitty_graphics::HostCellSize,
     pub(super) popup_terminal_id: Option<String>,
+    pub(super) sidebar_navigation: Option<super::sidebar_navigation::SidebarNavigation>,
+    pub(super) collapsed_agent_workspaces: HashSet<(ClientEndpointId, String)>,
+    pub(super) reveal_sidebar_agent: bool,
     pub(super) sidebar_collapsed: bool,
     pub(super) sidebar_collapsed_manual: bool,
     pub(super) sidebar_width: u16,
@@ -1044,6 +1050,9 @@ impl ClientShellState {
                 height_px: 1,
             },
             popup_terminal_id: None,
+            sidebar_navigation: None,
+            collapsed_agent_workspaces: HashSet::new(),
+            reveal_sidebar_agent: false,
             sidebar_collapsed,
             sidebar_collapsed_manual: preferences.sidebar_collapsed.is_some(),
             sidebar_width,
@@ -1403,7 +1412,10 @@ impl ClientShellState {
             } else if active_keymap_changed
                 && matches!(
                     self.mode,
-                    ClientShellMode::Prefix | ClientShellMode::Navigate | ClientShellMode::Resize
+                    ClientShellMode::Prefix
+                        | ClientShellMode::Navigate
+                        | ClientShellMode::SidebarNav
+                        | ClientShellMode::Resize
                 )
             {
                 self.mode = ClientShellMode::Terminal;
@@ -1678,6 +1690,7 @@ impl ClientShellState {
                     .remove_target(&ClientInputTarget::Popup(terminal_id.clone()));
             }
             self.mode = ClientShellMode::Terminal;
+            self.sidebar_navigation = None;
             self.navigate_workspace_id = None;
             if !matches!(
                 self.overlay.as_ref(),

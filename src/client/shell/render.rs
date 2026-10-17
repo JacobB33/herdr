@@ -97,6 +97,15 @@ pub(super) fn render_mode_bar(
                     (" keybinds".to_owned(), base),
                 ]);
             }
+            ClientShellMode::SidebarNav => {
+                segments.extend([
+                    (" AGENT NAV ".to_owned(), mode_style),
+                    (
+                        " j/k ↑/↓ preview · enter/ctrl+l select · esc restore".to_owned(),
+                        base,
+                    ),
+                ]);
+            }
             ClientShellMode::Navigate => {
                 segments.extend([
                     (" NAVIGATE ".to_owned(), mode_style),
@@ -230,6 +239,9 @@ pub(super) fn render_mode_bar(
 }
 
 pub(super) struct ShellRenderState<'a> {
+    pub(super) sidebar_navigation: Option<&'a super::sidebar_navigation::SidebarNavigation>,
+    pub(super) collapsed_agent_workspaces: &'a HashSet<(ClientEndpointId, String)>,
+    pub(super) reveal_sidebar_agent: &'a mut bool,
     pub(super) machine_diagnostics: &'a super::machine_diagnostics::MachineDiagnostics,
     pub(super) endpoints: &'a [ClientShellEndpoint],
     pub(super) active_endpoint_id: &'a ClientEndpointId,
@@ -268,7 +280,15 @@ pub(super) fn render_shell(
         );
     }
     if layout.sidebar.width > 0 {
-        if state.endpoints.len() > 1 {
+        if config.sidebar_unified_tree && !state.sidebar_collapsed {
+            super::unified_sidebar::render_tree(
+                buffer,
+                layout.sidebar,
+                config,
+                &mut state,
+                &mut hits,
+            );
+        } else if state.endpoints.len() > 1 {
             if state.sidebar_collapsed {
                 super::endpoint_sidebar::render_collapsed(
                     buffer,
@@ -332,6 +352,7 @@ pub(super) fn render_shell(
         hits.workspaces.clear();
         hits.agents.clear();
         hits.endpoint_agents.clear();
+        hits.unified_workspace_toggles.clear();
         hits.tab_scroll_left = Rect::default();
         hits.tab_scroll_right = Rect::default();
         hits.new_tab = Rect::default();

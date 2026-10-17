@@ -608,3 +608,17 @@ switch_ascii_input_source_in_prefix = true
 ```
 
 日志会自动轮转。报告问题时，请附上当前日志和轮转后的同级日志文件。
+
+## 统一侧边栏树
+
+要在工作区下显示其智能体，并启用键盘导航，请添加：
+
+```toml
+[ui]
+sidebar_unified_tree = true
+
+[keys]
+sidebar_nav = "prefix+a"
+```
+
+按前缀键后再按 `a`，使用 `j`/`k` 或方向键选择智能体，每次选择都会预览对应窗格。按 Enter 或 `Ctrl+L` 确认，按 Esc 返回原来的窗格。点击会退出键盘导航。工作区左侧箭头折叠智能体行，右侧箭头仍用于链接的工作树。原有工作区选择器（`prefix+w`）仍可使用。

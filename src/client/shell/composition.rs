@@ -55,6 +55,9 @@ impl ClientShellState {
                     == Some(ClientEndpointStatus::Online)
         });
         let mut render_state = render::ShellRenderState {
+            sidebar_navigation: self.sidebar_navigation.as_ref(),
+            collapsed_agent_workspaces: &self.collapsed_agent_workspaces,
+            reveal_sidebar_agent: &mut self.reveal_sidebar_agent,
             machine_diagnostics: &self.machine_diagnostics,
             endpoints: &self.endpoints,
             active_endpoint_id: &self.active_endpoint_id,
@@ -78,7 +81,15 @@ impl ClientShellState {
             dragged_workspace_id: None,
             workspace_drop_indicator_row: None,
         };
-        if let Some(snapshot) = local_snapshot {
+        if self.config.sidebar_unified_tree && !self.sidebar_collapsed {
+            super::unified_sidebar::render_tree(
+                &mut buffer,
+                sidebar,
+                &self.config,
+                &mut render_state,
+                &mut self.hits,
+            );
+        } else if let Some(snapshot) = local_snapshot {
             render::render_sidebar(
                 &mut buffer,
                 sidebar,
@@ -158,7 +169,12 @@ impl ClientShellState {
             self.reveal_navigation_workspace = true;
             self.reveal_mobile_workspace = true;
         }
+        if self.last_composed_size != Some((cols, rows)) && self.mode == ClientShellMode::SidebarNav
+        {
+            self.reveal_sidebar_agent = true;
+        }
         self.last_composed_size = Some((cols, rows));
+        self.reconcile_sidebar_navigation();
         let valid_navigation_target = self.mode == ClientShellMode::Navigate
             && self
                 .navigate_workspace_id
@@ -211,6 +227,9 @@ impl ClientShellState {
             snapshot,
             &self.config,
             render::ShellRenderState {
+                sidebar_navigation: self.sidebar_navigation.as_ref(),
+                collapsed_agent_workspaces: &self.collapsed_agent_workspaces,
+                reveal_sidebar_agent: &mut self.reveal_sidebar_agent,
                 machine_diagnostics: &self.machine_diagnostics,
                 endpoints: &self.endpoints,
                 active_endpoint_id: &self.active_endpoint_id,

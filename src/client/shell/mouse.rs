@@ -1017,6 +1017,33 @@ impl ClientShellState {
             self.focus_visible_notification(outcome);
             return;
         }
+        if self.overlay.is_none()
+            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && self.mode == ClientShellMode::SidebarNav
+        {
+            self.sidebar_navigation = None;
+            self.mode = ClientShellMode::Terminal;
+            outcome.repaint = true;
+        }
+        if self.config.mouse_capture
+            && self.overlay.is_none()
+            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+        {
+            if let Some((_, endpoint, workspace)) = self
+                .hits
+                .unified_workspace_toggles
+                .iter()
+                .find(|(rect, _, _)| super::contains(*rect, point))
+                .cloned()
+            {
+                let key = (endpoint, workspace);
+                if !self.collapsed_agent_workspaces.remove(&key) {
+                    self.collapsed_agent_workspaces.insert(key);
+                }
+                outcome.repaint = true;
+                return;
+            }
+        }
         if self.handle_mobile_mouse(mouse, outcome) {
             return;
         }

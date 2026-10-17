@@ -613,3 +613,17 @@ Common log files:
 ```
 
 Logs rotate automatically. Include the current log and rotated siblings when reporting issues.
+
+## Unified sidebar tree
+
+To nest agents beneath their workspaces in one sidebar and enable keyboard navigation, add:
+
+```toml
+[ui]
+sidebar_unified_tree = true
+
+[keys]
+sidebar_nav = "prefix+a"
+```
+
+Press your prefix, then `a`, to navigate agent rows with `j`/`k` or the arrow keys. Each selection previews its pane. Enter or `Ctrl+L` keeps the selection; Esc restores the previous pane. Clicking exits keyboard navigation. The leading workspace chevron folds its agent rows; the trailing chevron still controls linked worktrees. The regular workspace picker (`prefix+w`) remains available.
