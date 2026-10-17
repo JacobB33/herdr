@@ -239,7 +239,18 @@ impl ClientShellState {
             self.pane_surface = None;
             self.pending_pane_surface = None;
         }
+        let sidebar_navigation = if self.mode == ClientShellMode::SidebarNav {
+            self.sidebar_navigation.take()
+        } else {
+            self.sidebar_navigation = None;
+            None
+        };
         self.apply_active_snapshot(snapshot, generation);
+        if let Some(navigation) = sidebar_navigation {
+            self.sidebar_navigation = Some(navigation);
+            self.mode = ClientShellMode::SidebarNav;
+            self.reconcile_sidebar_navigation();
+        }
         if switching_endpoint {
             // The aggregate agent list belongs to the client, not one endpoint.
             self.agent_scroll = agent_scroll;
@@ -711,7 +722,18 @@ impl ClientShellState {
             return;
         };
         if endpoint_id == &self.active_endpoint_id {
+            let sidebar_navigation = if self.mode == ClientShellMode::SidebarNav {
+                self.sidebar_navigation.take()
+            } else {
+                self.sidebar_navigation = None;
+                None
+            };
             self.apply_active_snapshot(snapshot, generation);
+            if let Some(navigation) = sidebar_navigation {
+                self.sidebar_navigation = Some(navigation);
+                self.mode = ClientShellMode::SidebarNav;
+                self.reconcile_sidebar_navigation();
+            }
         }
     }
 }
