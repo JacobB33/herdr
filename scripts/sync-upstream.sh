@@ -1,8 +1,25 @@
 #!/usr/bin/env bash
 # Pull the official Herdr master branch into this private checkout.
+# Usage: scripts/sync-upstream.sh [--push]
 set -euo pipefail
 
-repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+push=false
+for arg in "$@"; do
+    case "$arg" in
+        --push) push=true ;;
+        -h|--help)
+            echo "Usage: $0 [--push]"
+            echo "  --push  push master to origin after a successful merge"
+            exit 0
+            ;;
+        *)
+            echo "Unknown argument: $arg" >&2
+            exit 1
+            ;;
+    esac
+done
+
+repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_dir"
 
 if [[ "$(git symbolic-ref --quiet --short HEAD || true)" != "master" ]]; then
@@ -34,5 +51,10 @@ if ! git merge --no-edit upstream/master; then
     exit 1
 fi
 
-echo "Upstream changes pulled. Run 'git push origin master' to update your private repository."
+if [[ "$push" == true ]]; then
+    git push origin master
+    echo "Upstream changes pulled and pushed to origin."
+else
+    echo "Upstream changes pulled. Run 'git push origin master' (or rerun with --push) to update your private repository."
+fi
 echo "The installed Herdr binary is unchanged; rebuild and reinstall to use new source changes."
