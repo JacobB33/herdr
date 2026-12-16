@@ -573,6 +573,11 @@ fn release_info_from_manifests(
 
 /// Check the hosted update manifests for the latest release. Returns release info if newer.
 fn check_latest() -> Result<Option<ReleaseInfo>, String> {
+    if let Some(url) = crate::build_info::FORK_UPDATE_MANIFEST_URL {
+        let manifest: PreviewManifest = fetch_json_manifest(url)?;
+        return release_info_from_preview_manifest(&manifest, crate::build_info::build_id());
+    }
+
     let manifest = fetch_update_manifest()?;
     let preview = if UpdateChannel::configured() == UpdateChannel::Preview {
         Some(fetch_preview_manifest()?)
@@ -2220,7 +2225,11 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
         return Err("run `herdr update` outside herdr after detaching from the session".into());
     }
 
-    eprintln!("checking {} channel for updates...", channel.as_str());
+    if crate::build_info::FORK_UPDATE_MANIFEST_URL.is_some() {
+        eprintln!("checking fork releases for updates...");
+    } else {
+        eprintln!("checking {} channel for updates...", channel.as_str());
+    }
 
     let current = Version::current();
 
@@ -4176,6 +4185,36 @@ mod tests {
         assert_eq!(release.identity, "9.9.9-preview.2026-06-02-abcdef123456");
         assert_eq!(release.target_protocol, Some(77));
         assert_eq!(release.sha256.as_deref(), Some("deadbeef"));
+    }
+
+    #[test]
+    fn fork_manifest_offers_only_builds_other_than_the_installed_one() {
+        let (os, arch) = platform_target();
+        let manifest: PreviewManifest = serde_json::from_value(serde_json::json!({
+            "channel": "preview",
+            "base_version": env!("CARGO_PKG_VERSION"),
+            "build_id": "2026-12-16-new",
+            "commit": "abcdef1234567890",
+            "built_at": "2026-12-16T03:00:00Z",
+            "protocol": 77,
+            "notes": "Fork build",
+            "assets": {
+                format!("{os}-{arch}"): {"url": "https://example.com/herdr", "sha256": "deadbeef"}
+            }
+        }))
+        .unwrap();
+
+        for installed in [None, Some("2026-12-15-old")] {
+            let release = release_info_from_preview_manifest(&manifest, installed)
+                .unwrap()
+                .expect("same base version with another build is an update");
+            assert_eq!(release.build_id.as_deref(), Some("2026-12-16-new"));
+        }
+        assert!(
+            release_info_from_preview_manifest(&manifest, Some("2026-12-16-new"))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

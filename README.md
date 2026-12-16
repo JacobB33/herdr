@@ -1,5 +1,21 @@
 # herdr
 
+> [!NOTE]
+> This is an unofficial personal fork of [herdrdev/herdr](https://github.com/herdrdev/herdr). It is not affiliated with or supported by the Herdr project. For the official version, use [herdr.dev](https://herdr.dev).
+>
+> **Changes in this fork**
+> - a unified sidebar that nests agents beneath their workspaces, with keyboard navigation (`ui.sidebar_unified_tree` and `keys.sidebar_nav`)
+> - `herdr update` and SSH machine setup install [this fork's releases](https://github.com/JacobB33/herdr/releases) instead of official ones
+>
+> **Install this fork** (Linux and macOS): download the binary for your platform, then use `herdr update` from then on. The install commands further down install official Herdr.
+>
+> ```bash
+> # choose: macos-aarch64, macos-x86_64, linux-aarch64, linux-x86_64
+> target=macos-aarch64
+> mkdir -p ~/.local/bin
+> curl -fL -o ~/.local/bin/herdr.new "https://github.com/JacobB33/herdr/releases/latest/download/herdr-$target"
+> chmod +x ~/.local/bin/herdr.new && mv ~/.local/bin/herdr.new ~/.local/bin/herdr
+> ```
 
 <p align="center">
   <img src="assets/logo.png" alt="herdr" width="100" />

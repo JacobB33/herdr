@@ -57,4 +57,4 @@ if [[ "$push" == true ]]; then
 else
     echo "Upstream changes pulled. Run 'git push origin master' (or rerun with --push) to update your private repository."
 fi
-echo "The installed Herdr binary is unchanged; rebuild and reinstall to use new source changes."
+echo "Pushing master publishes a fork release; run 'herdr update' outside Herdr once it finishes."

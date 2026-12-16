@@ -1,0 +1,178 @@
+# Publishes this fork's builds. `herdr update` reads preview.json from the latest release.
+name: Fork release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RUST_TOOLCHAIN_VERSION: 1.96.1
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'JacobB33/herdr' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      build_id: ${{ steps.plan.outputs.build_id }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          build_id="$(git show -s --format=%cs HEAD)-$(git rev-parse --short=12 HEAD)"
+          publish=true
+          if gh release view "fork-$build_id" >/dev/null 2>&1; then
+            echo "fork-$build_id is already published"
+            publish=false
+          fi
+          echo "build_id=$build_id" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            name: herdr-linux-x86_64
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-latest
+            name: herdr-linux-aarch64
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            name: herdr-macos-x86_64
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            name: herdr-macos-aarch64
+    runs-on: ${{ matrix.os }}
+    env:
+      LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
+      LIBGHOSTTY_VT_SIMD: 'true'
+      HERDR_BUILD_CHANNEL: preview
+      HERDR_BUILD_ID: ${{ needs.plan.outputs.build_id }}
+      HERDR_BUILD_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
+          targets: ${{ matrix.target }}
+
+      - name: Install Zig
+        uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        with:
+          version: 0.16.0
+
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i '/azure.archive.ubuntu.com/d' /etc/apt/apt-mirrors.txt
+          fi
+          sudo find /etc/apt/sources.list.d -type f \( -iname '*microsoft*' -o -iname '*azure-cli*' \) -print -delete
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build musl-tools gcc-aarch64-linux-gnu crossbuild-essential-arm64
+
+      - name: Install macOS build tools
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja
+
+      - name: Set Linux aarch64 linker
+        if: matrix.target == 'aarch64-unknown-linux-musl'
+        run: echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          cp target/${{ matrix.target }}/release/herdr ${{ matrix.name }}
+          if [ "$RUNNER_OS" = Linux ]; then
+            { ldd ${{ matrix.name }} 2>&1 || true; } | grep -Eq "statically linked|not a dynamic executable"
+          fi
+
+      - name: Check the build reports its release identity
+        if: matrix.target == 'x86_64-unknown-linux-musl' || matrix.target == 'aarch64-apple-darwin'
+        run: ./${{ matrix.name }} --version | grep -F "preview.$HERDR_BUILD_ID"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}
+          retention-days: 7
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_ID: ${{ needs.plan.outputs.build_id }}
+        run: |
+          set -euo pipefail
+          tag="fork-$BUILD_ID"
+          mkdir dist
+          # Carry older builds forward so clients that have not updated can still set up SSH machines.
+          if gh release view >/dev/null 2>&1; then
+            gh release download --pattern preview.json --dir dist
+          fi
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          digests = {
+              path.name.removeprefix("herdr-"): hashlib.sha256(path.read_bytes()).hexdigest()
+              for path in pathlib.Path("artifacts").glob("herdr-*")
+          }
+          assert len(digests) == 4, digests
+          pathlib.Path("sha256.json").write_text(json.dumps(digests))
+          PY
+          printf 'Fork build %s\n\n[View commits](https://github.com/%s/commits/%s)\n' \
+            "$BUILD_ID" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > NOTES.md
+          python3 scripts/fork_release.py \
+            --output dist/preview.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$tag" \
+            --build-id "$BUILD_ID" \
+            --commit "$GITHUB_SHA" \
+            --built-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --base-version "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" \
+            --protocol "$(sed -n 's/^pub const PROTOCOL_VERSION: u32 = \([0-9]*\);/\1/p' src/protocol/wire.rs)" \
+            --endpoint-generation "$(sed -n 's/^pub const ENDPOINT_PROTOCOL_GENERATION: u32 = \([0-9]*\);/\1/p' src/protocol/endpoint.rs)" \
+            --notes NOTES.md \
+            --sha-file sha256.json
+          gh release create "$tag" artifacts/herdr-* dist/preview.json \
+            --target "$GITHUB_SHA" --title "Fork build $BUILD_ID" --notes-file NOTES.md --latest

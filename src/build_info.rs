@@ -2,6 +2,12 @@
 
 pub const BASE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Update manifest published by this fork's release workflow. While set, it is
+/// the only update source: official releases would replace the fork's changes,
+/// so the configured stable/preview channel is not consulted.
+pub const FORK_UPDATE_MANIFEST_URL: Option<&str> =
+    Some("https://github.com/JacobB33/herdr/releases/latest/download/preview.json");
+
 pub fn channel() -> &'static str {
     non_empty(option_env!("HERDR_BUILD_CHANNEL")).unwrap_or("stable")
 }

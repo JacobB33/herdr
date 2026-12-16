@@ -2749,7 +2749,35 @@ fn preview_assets_for_build<'a>(
     Ok((build.protocol, &build.assets))
 }
 
+/// Selects the fork build matching this client, or the newest fork build when
+/// the client was built locally and has no build id.
+fn fork_release_asset(
+    manifest: &RemotePreviewManifest,
+    installed_build_id: Option<&str>,
+    asset_key: &str,
+) -> io::Result<RemoteReleaseAsset> {
+    let build_id = installed_build_id.unwrap_or(&manifest.build_id);
+    let (protocol, assets) = preview_assets_for_build(manifest, build_id)?;
+    if protocol != CURRENT_PROTOCOL {
+        return Err(io::Error::other(format!(
+            "fork build {build_id} has protocol {protocol}, but this client needs protocol {CURRENT_PROTOCOL}; set {REMOTE_BINARY_ENV_VAR}=target/release/herdr or install a matching Herdr on the remote host manually"
+        )));
+    }
+    assets
+        .get(asset_key)
+        .map(remote_asset_info)
+        .ok_or_else(|| io::Error::other(format!("no {asset_key} binary in fork build {build_id}")))
+}
+
 fn remote_release_asset(asset_key: &str) -> io::Result<RemoteReleaseAsset> {
+    if let Some(url) = crate::build_info::FORK_UPDATE_MANIFEST_URL {
+        let manifest: RemotePreviewManifest = serde_json::from_slice(&fetch_remote_manifest(url)?)
+            .map_err(|err| {
+                io::Error::other(format!("failed to parse fork manifest JSON: {err}"))
+            })?;
+        return fork_release_asset(&manifest, crate::build_info::build_id(), asset_key);
+    }
+
     if crate::build_info::is_preview() {
         let build_id = crate::build_info::build_id().ok_or_else(|| {
             io::Error::other("preview client has no build id; set HERDR_REMOTE_BINARY or install Herdr on the remote manually")
@@ -6019,6 +6047,33 @@ function Get-Process {
                 .and_then(|release| release.protocol),
             None
         );
+    }
+
+    #[test]
+    fn fork_release_asset_matches_client_build_and_rejects_other_protocols() {
+        let manifest: RemotePreviewManifest = serde_json::from_value(serde_json::json!({
+            "build_id": "new",
+            "protocol": CURRENT_PROTOCOL,
+            "assets": {"linux-x86_64": {"url": "https://example.com/new", "sha256": "new"}},
+            "builds": {
+                "old": {
+                    "protocol": CURRENT_PROTOCOL,
+                    "assets": {"linux-x86_64": {"url": "https://example.com/old", "sha256": "old"}}
+                },
+                "incompatible": {"protocol": CURRENT_PROTOCOL + 1, "assets": {}}
+            }
+        }))
+        .unwrap();
+        let url = |build_id| {
+            fork_release_asset(&manifest, build_id, "linux-x86_64").map(|asset| asset.url)
+        };
+
+        assert_eq!(url(Some("old")).unwrap(), "https://example.com/old");
+        assert_eq!(url(Some("new")).unwrap(), "https://example.com/new");
+        assert_eq!(url(None).unwrap(), "https://example.com/new");
+        assert!(url(Some("incompatible")).is_err());
+        assert!(url(Some("missing")).is_err());
+        assert!(fork_release_asset(&manifest, None, "windows-x86_64").is_err());
     }
 
     #[test]
